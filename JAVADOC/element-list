@@ -1,4 +1,5 @@
-unnamed package
+module:ToySocialNetwork
+controller
 domain
 domain.validators
 factory
@@ -7,4 +8,5 @@ repository.db
 repository.file
 service
 ui
+util.observer
 util.paging
