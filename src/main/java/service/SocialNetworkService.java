@@ -14,7 +14,9 @@ import util.paging.PagingRepository;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -25,7 +27,7 @@ public class SocialNetworkService implements Observable<String> {
     private final Repository<Long, Utilizator> repoUtilizatori;
     private final Repository<Long, Prietenie> repoPrietenii;
     private final Repository<Long, CererePrietenie> repoCereri;
-    private final List<Observer<String>> observers = new ArrayList<>();
+    private final Set<Observer<String>> observers = new LinkedHashSet<>();
 
     /**
      * Constructs the service, initializes in-memory friend references, and binds repositories.

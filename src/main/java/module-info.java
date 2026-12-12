@@ -6,6 +6,7 @@ module ToySocialNetwork {
     opens ui to javafx.graphics;
     opens controller to javafx.fxml;
     opens domain to javafx.base;
+    opens service;
 
     exports ui;
     exports controller;

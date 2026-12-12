@@ -55,4 +55,12 @@ public interface Repository<ID, E extends Entity<ID>> {
      * @throws IllegalArgumentException if the given entity is null
      */
     Optional<E> update(E entity);
+
+
+    /**
+     * default boolean for findAll returns
+     */
+    default boolean exists(java.util.function.Predicate<E> predicate){
+        return !findAll(predicate).isEmpty();
+    }
 }
