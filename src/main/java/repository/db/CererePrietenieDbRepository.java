@@ -137,4 +137,26 @@ public class CererePrietenieDbRepository implements Repository<Long, CererePriet
             throw new RepositoryException("Database error updating friend request: " + e.getMessage(), e);
         }
     }
+    /**
+     * Checks directly in PostgreSQL whether a PENDING friend request exists between two users in either direction.
+     *
+     * @param userId1 first user ID
+     * @param userId2 second user ID
+     * @return {@code true} if a pending request exists, {@code false} otherwise
+     */
+    public boolean existsPendingBetween(Long userId1, Long userId2) {
+        String sql = "SELECT 1 FROM friend_requests WHERE status = 'PENDING' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)) LIMIT 1";
+        try (Connection conn = DriverManager.getConnection(url, username, password);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, userId1);
+            ps.setLong(2, userId2);
+            ps.setLong(3, userId2);
+            ps.setLong(4, userId1);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException e) {
+            throw new RepositoryException("Eroare la verificarea cererii in DB: " + e.getMessage());
+        }
+    }
 }

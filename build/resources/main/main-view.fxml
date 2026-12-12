@@ -36,6 +36,7 @@
             <Button onAction="#handleAddUser" text="Adauga"/>
             <Button onAction="#handleEditUser" text="Modifica"/>
             <Button onAction="#handleDeleteUser" text="Sterge"/>
+            <Button onAction="#handleOpenReports" text="Rapoarte"/>
         </HBox>
     </VBox>
 

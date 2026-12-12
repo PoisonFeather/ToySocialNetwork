@@ -14,6 +14,8 @@ import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import repository.RepositoryException;
+import service.CererePrietenieService;
+import service.RaportService;
 import service.SocialNetworkService;
 import util.observer.Observer;
 import util.paging.Page;
@@ -22,6 +24,7 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.stream.StreamSupport;
 
+import service.RaportService;
 /**
  * Main JavaFX controller managing paginated users, paginated friends, and friend requests.
  */
@@ -53,8 +56,10 @@ public class MainController implements Observer<String> {
     private final ObservableList<Utilizator> usersModel = FXCollections.observableArrayList();
     private final ObservableList<Utilizator> friendsModel = FXCollections.observableArrayList();
     private final ObservableList<CererePrietenie> requestsModel = FXCollections.observableArrayList();
+    private RaportService raportService;
 
     private SocialNetworkService service;
+    private CererePrietenieService cerereService;
     private int pageSize = 3;
     private int currentUsersPage = 0;
     private int totalUsersPages = 1;
@@ -90,10 +95,13 @@ public class MainController implements Observer<String> {
         });
     }
 
-    public void setService(SocialNetworkService service, int pageSize) {
+    public void setService(SocialNetworkService service, CererePrietenieService cerereService, RaportService raportService, int pageSize) {
         this.service = service;
+        this.cerereService = cerereService;
         this.pageSize = pageSize;
         this.service.addObserver(this);
+        this.cerereService.addObserver(this);
+        this.raportService = raportService;
         loadUsersPage();
     }
 
@@ -144,7 +152,7 @@ public class MainController implements Observer<String> {
             prevFriendsBtn.setDisable(currentFriendsPage == 0);
             nextFriendsBtn.setDisable(currentFriendsPage + 1 >= totalFriendsPages);
 
-            requestsModel.setAll(service.getCereriPrimite(selectedUserId));
+            requestsModel.setAll(cerereService.getCereriPrimite(selectedUserId));
         } catch (RepositoryException | IllegalArgumentException | UnsupportedOperationException e) {
             selectedUserId = null;
             selectedUserLabel.setText("Utilizator selectat: niciunul");
@@ -254,7 +262,7 @@ public class MainController implements Observer<String> {
         }
         try {
             Long toId = Long.parseLong(targetUserIdField.getText().trim());
-            service.trimiteCererePrietenie(selectedUserId, toId);
+            cerereService.trimiteCererePrietenie(selectedUserId, toId);
             targetUserIdField.clear();
             MessageAlert.showInformationMessage("Succes", "Cererea de prietenie a fost trimisa!");
         } catch (NumberFormatException e) {
@@ -272,6 +280,29 @@ public class MainController implements Observer<String> {
         respondToSelectedRequest(false);
     }
 
+    @FXML
+    private void handleOpenReports() {
+        Utilizator selected = usersTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            MessageAlert.showErrorMessage("Selectie lipsa", "Selecteaza un utilizator pentru a genera rapoartele!");
+            return;
+        }
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/reports-view.fxml"));
+            Stage stage = new Stage();
+            stage.setTitle("Rapoarte - " + selected.getFirstName() + " " + selected.getLastName());
+            stage.initModality(Modality.WINDOW_MODAL);
+            stage.initOwner(usersTable.getScene().getWindow());
+            stage.setScene(new Scene(loader.load()));
+
+            ReportsController controller = loader.getController();
+            controller.setService(raportService, selected);
+            stage.show();
+        } catch (IOException e) {
+            MessageAlert.showErrorMessage("Eroare fereastra", "Nu s-au putut deschide rapoartele: " + e.getMessage());
+        }
+    }
+
     private void respondToSelectedRequest(boolean accept) {
         if (selectedUserId == null) {
             MessageAlert.showErrorMessage("Selectie lipsa", "Selecteaza utilizatorul curent!");
@@ -283,7 +314,7 @@ public class MainController implements Observer<String> {
             return;
         }
         try {
-            service.raspundeCererePrietenie(selectedReq.getId(), selectedUserId, accept);
+            cerereService.raspundeCererePrietenie(selectedReq.getId(), selectedUserId, accept);
         } catch (ValidationException | RepositoryException | IllegalArgumentException e) {
             MessageAlert.showErrorMessage("Eroare raspuns cerere", e.getMessage());
         }

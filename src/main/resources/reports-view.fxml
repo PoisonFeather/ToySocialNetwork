@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.chart.BarChart?>
+<?import javafx.scene.chart.CategoryAxis?>
+<?import javafx.scene.chart.NumberAxis?>
+<?import javafx.scene.chart.PieChart?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="controller.ReportsController"
+      spacing="10" prefWidth="820" prefHeight="560">
+    <padding>
+        <Insets top="12" right="12" bottom="12" left="12"/>
+    </padding>
+
+    <Label fx:id="headerLabel" text="Rapoarte utilizator" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
+
+    <TabPane tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
+        <!-- R1: Istoric pe o perioada -->
+        <Tab text="R1. Istoric perioada">
+            <VBox spacing="10">
+                <padding><Insets top="10" right="10" bottom="10" left="10"/></padding>
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <Label text="De la:"/>
+                    <DatePicker fx:id="fromDatePicker"/>
+                    <Label text="Pana la:"/>
+                    <DatePicker fx:id="toDatePicker"/>
+                    <Button text="Genereaza istoric" onAction="#handleLoadIstoric"/>
+                </HBox>
+                <TableView fx:id="istoricTable" VBox.vgrow="ALWAYS">
+                    <columns>
+                        <TableColumn fx:id="istTipCol" text="Tip" prefWidth="170"/>
+                        <TableColumn fx:id="istDetaliiCol" text="Detalii" prefWidth="420"/>
+                        <TableColumn fx:id="istDataCol" text="Data" prefWidth="180"/>
+                    </columns>
+                </TableView>
+            </VBox>
+        </Tab>
+
+        <!-- R2: Top N utilizatori -->
+        <Tab text="R2. Top N utilizatori">
+            <VBox spacing="10">
+                <padding><Insets top="10" right="10" bottom="10" left="10"/></padding>
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <Label text="Top N:"/>
+                    <Spinner fx:id="topNSpinner" prefWidth="90"/>
+                    <Button text="Calculeaza Top N" onAction="#handleLoadTopN"/>
+                </HBox>
+                <TableView fx:id="topNTable" VBox.vgrow="ALWAYS">
+                    <columns>
+                        <TableColumn fx:id="topIdCol" text="ID" prefWidth="80"/>
+                        <TableColumn fx:id="topNumeCol" text="Nume complet" prefWidth="440"/>
+                        <TableColumn fx:id="topPrieteniCol" text="Nr. prieteni" prefWidth="200"/>
+                    </columns>
+                </TableView>
+            </VBox>
+        </Tab>
+
+        <!-- R3: Sugestii de prietenie -->
+        <Tab text="R3. Sugestii prietenie">
+            <VBox spacing="10">
+                <padding><Insets top="10" right="10" bottom="10" left="10"/></padding>
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <Button text="Cauta sugestii" onAction="#handleLoadSugestii"/>
+                </HBox>
+                <TableView fx:id="sugestiiTable" VBox.vgrow="ALWAYS">
+                    <columns>
+                        <TableColumn fx:id="sugIdCol" text="ID" prefWidth="80"/>
+                        <TableColumn fx:id="sugNumeCol" text="Utilizator sugerat" prefWidth="440"/>
+                        <TableColumn fx:id="sugComuniCol" text="Prieteni comuni" prefWidth="200"/>
+                    </columns>
+                </TableView>
+            </VBox>
+        </Tab>
+
+        <!-- R4: Statistici -->
+        <Tab text="R4. Statistici">
+            <VBox spacing="10">
+                <padding><Insets top="10" right="10" bottom="10" left="10"/></padding>
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <Button text="Actualizeaza statistici" onAction="#handleLoadStatistici"/>
+                </HBox>
+                <HBox spacing="15" VBox.vgrow="ALWAYS">
+                    <PieChart fx:id="statusPieChart" title="Cereri pe status" HBox.hgrow="ALWAYS"/>
+                    <BarChart fx:id="prieteniiBarChart" title="Prietenii noi pe luni" HBox.hgrow="ALWAYS">
+                        <xAxis><CategoryAxis label="Luna"/></xAxis>
+                        <yAxis><NumberAxis label="Nr. prietenii"/></yAxis>
+                    </BarChart>
+                </HBox>
+            </VBox>
+        </Tab>
+    </TabPane>
+</VBox>
