@@ -6,10 +6,9 @@ import repository.Repository;
 import repository.RepositoryException;
 
 import java.sql.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 /**
  * PostgreSQL JDBC repository for managing {@link CererePrietenie} entities.
@@ -137,6 +136,7 @@ public class CererePrietenieDbRepository implements Repository<Long, CererePriet
             throw new RepositoryException("Database error updating friend request: " + e.getMessage(), e);
         }
     }
+
     /**
      * Checks directly in PostgreSQL whether a PENDING friend request exists between two users in either direction.
      *
@@ -146,7 +146,7 @@ public class CererePrietenieDbRepository implements Repository<Long, CererePriet
      */
     public boolean existsPendingBetween(Long userId1, Long userId2) {
         String sql = "SELECT 1 FROM friend_requests WHERE status = 'PENDING' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)) LIMIT 1";
-        try (Connection conn = DriverManager.getConnection(url, username, password);
+        try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, userId1);
             ps.setLong(2, userId2);
@@ -156,7 +156,85 @@ public class CererePrietenieDbRepository implements Repository<Long, CererePriet
                 return rs.next();
             }
         } catch (SQLException e) {
-            throw new RepositoryException("Eroare la verificarea cererii in DB: " + e.getMessage());
+            throw new RepositoryException("Eroare la verificarea cererii in DB: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Retrieves all friend requests received by a user directly via indexed SQL query.
+     *
+     * @param userId the recipient user ID
+     * @return list of received {@link CererePrietenie} entities
+     */
+    public List<CererePrietenie> findReceivedByUser(Long userId) {
+        List<CererePrietenie> list = new ArrayList<>();
+        String sql = "SELECT id, from_id, to_id, status, date FROM friend_requests WHERE to_id = ? ORDER BY date DESC";
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(extractEntity(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RepositoryException("Eroare la incarcarea cererilor primite: " + e.getMessage(), e);
+        }
+        return list;
+    }
+
+    /**
+     * Retrieves all friend requests sent or received by a user within {@code [from, to]}.
+     *
+     * @param userId target user ID
+     * @param from   start date (inclusive)
+     * @param to     end date (inclusive)
+     * @return list of matching {@link CererePrietenie} entities
+     */
+    public List<CererePrietenie> findRequestsForUserInPeriod(Long userId, LocalDate from, LocalDate to) {
+        List<CererePrietenie> list = new ArrayList<>();
+        String sql = """
+                SELECT id, from_id, to_id, status, date FROM friend_requests
+                WHERE (from_id = ? OR to_id = ?) AND date >= ? AND date < ?
+                """;
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, userId);
+            ps.setLong(2, userId);
+            ps.setTimestamp(3, Timestamp.valueOf(from.atStartOfDay()));
+            ps.setTimestamp(4, Timestamp.valueOf(to.plusDays(1).atStartOfDay()));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(extractEntity(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RepositoryException("Eroare SQL raport R1 cereri: " + e.getMessage(), e);
+        }
+        return list;
+    }
+
+    /**
+     * Aggregates friend request counts grouped by status for a given user directly in SQL.
+     *
+     * @param userId target user ID
+     * @return map from {@link FriendRequestStatus} to count
+     */
+    public Map<FriendRequestStatus, Long> countRequestsByStatusForUser(Long userId) {
+        Map<FriendRequestStatus, Long> map = new EnumMap<>(FriendRequestStatus.class);
+        String sql = "SELECT status, COUNT(*) AS cnt FROM friend_requests WHERE from_id = ? OR to_id = ? GROUP BY status";
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, userId);
+            ps.setLong(2, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    map.put(FriendRequestStatus.valueOf(rs.getString("status")), rs.getLong("cnt"));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RepositoryException("Eroare SQL raport R4 statusuri: " + e.getMessage(), e);
+        }
+        return map;
     }
 }

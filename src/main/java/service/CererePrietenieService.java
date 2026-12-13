@@ -156,6 +156,8 @@ public class CererePrietenieService implements Observable<String> {
         if (userId == null) {
             throw new IllegalArgumentException("ID-ul utilizatorului nu poate fi null!");
         }
-        return repoCereri.findAll(req -> req.getTo().equals(userId));
+        return (repoCereri instanceof CererePrietenieDbRepository dbCereri)
+                ? dbCereri.findReceivedByUser(userId)
+                : repoCereri.findAll(req -> req.getTo().equals(userId));
     }
 }

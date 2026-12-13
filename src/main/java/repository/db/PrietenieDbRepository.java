@@ -228,19 +228,166 @@ public class PrietenieDbRepository implements Repository<Long,Prietenie> {
      * @return {@code true} if the friendship exists, {@code false} otherwise
      */
     public boolean existsFriendship(Long userId1, Long userId2) {
-        String sql = "SELECT 1 FROM friendships WHERE (id1 = ? AND id2 = ?) OR (id1 = ? AND id2 = ?) LIMIT 1";
-        try (Connection conn = DriverManager.getConnection(url, username, password);
+        long minId = Math.min(userId1, userId2);
+        long maxId = Math.max(userId1, userId2);
+        String sql = "SELECT 1 FROM friendships WHERE id1 = ? AND id2 = ? LIMIT 1";
+        try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, userId1);
-            ps.setLong(2, userId2);
-            ps.setLong(3, userId2);
-            ps.setLong(4, userId1);
+            ps.setLong(1, minId);
+            ps.setLong(2, maxId);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next();
             }
         } catch (SQLException e) {
-            throw new RepositoryException("Eroare la verificarea prieteniei in DB: " + e.getMessage());
+            throw new RepositoryException("Eroare la verificarea prieteniei in DB: " + e.getMessage(), e);
         }
+    }
+
+    public boolean deleteFriendship(Long userId1, Long userId2) {
+        long minId = Math.min(userId1, userId2);
+        long maxId = Math.max(userId1, userId2);
+        String sql = "DELETE FROM friendships WHERE id1 = ? AND id2 = ?";
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, minId);
+            ps.setLong(2, maxId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new RepositoryException("Eroare la stergerea prieteniei: " + e.getMessage(), e);
+        }
+    }
+
+    public void deleteAllForUser(Long userId) {
+        String sql = "DELETE FROM friendships WHERE id1 = ? OR id2 = ?";
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, userId);
+            ps.setLong(2, userId);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new RepositoryException("Eroare la stergerea prieteniilor utilizatorului: " + e.getMessage(), e);
+        }
+    }
+
+    public List<Prietenie> findFriendshipsForUserInPeriod(Long userId, java.time.LocalDate from, java.time.LocalDate to) {
+        List<Prietenie> list = new ArrayList<>();
+        String sql = """
+                SELECT id1, id2, friends_from FROM friendships
+                WHERE (id1 = ? OR id2 = ?)
+                  AND friends_from >= ? AND friends_from < ?
+                """;
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, userId);
+            ps.setLong(2, userId);
+            ps.setTimestamp(3, Timestamp.valueOf(from.atStartOfDay()));
+            ps.setTimestamp(4, Timestamp.valueOf(to.plusDays(1).atStartOfDay()));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(extractEntity(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RepositoryException("Eroare SQL raport R1 prietenii: " + e.getMessage(), e);
+        }
+        return list;
+    }
+
+    public List<java.util.Map.Entry<domain.Utilizator, Long>> findTopNUsersByFriends(int n) {
+        List<java.util.Map.Entry<domain.Utilizator, Long>> result = new ArrayList<>();
+        String sql = """
+                SELECT u.id, u.first_name, u.last_name, COALESCE(c.cnt, 0) AS cnt
+                FROM users u
+                LEFT JOIN (
+                    SELECT uid, COUNT(*) AS cnt
+                    FROM (
+                        SELECT id1 AS uid FROM friendships
+                        UNION ALL
+                        SELECT id2 AS uid FROM friendships
+                    ) all_f
+                    GROUP BY uid
+                ) c ON u.id = c.uid
+                ORDER BY cnt DESC, u.last_name ASC, u.first_name ASC
+                LIMIT ?
+                """;
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, n);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    domain.Utilizator u = new domain.Utilizator(rs.getString("first_name"), rs.getString("last_name"));
+                    u.setId(rs.getLong("id"));
+                    result.add(java.util.Map.entry(u, rs.getLong("cnt")));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RepositoryException("Eroare SQL raport R2 Top N: " + e.getMessage(), e);
+        }
+        return result;
+    }
+
+    public List<java.util.Map.Entry<domain.Utilizator, Long>> findFriendSuggestions(Long userId) {
+        List<java.util.Map.Entry<domain.Utilizator, Long>> result = new ArrayList<>();
+        String sql = """
+                WITH direct_friends AS (
+                    SELECT id2 AS fid FROM friendships WHERE id1 = ?
+                    UNION ALL
+                    SELECT id1 AS fid FROM friendships WHERE id2 = ?
+                ),
+                fof AS (
+                    SELECT f.id2 AS cid FROM friendships f JOIN direct_friends df ON f.id1 = df.fid
+                    UNION ALL
+                    SELECT f.id1 AS cid FROM friendships f JOIN direct_friends df ON f.id2 = df.fid
+                )
+                SELECT u.id, u.first_name, u.last_name, COUNT(*) AS mutual
+                FROM fof
+                JOIN users u ON u.id = fof.cid
+                WHERE fof.cid <> ?
+                  AND fof.cid NOT IN (SELECT fid FROM direct_friends)
+                GROUP BY u.id, u.first_name, u.last_name
+                ORDER BY mutual DESC, u.last_name ASC, u.first_name ASC
+                LIMIT 50
+                """;
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, userId);
+            ps.setLong(2, userId);
+            ps.setLong(3, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    domain.Utilizator u = new domain.Utilizator(rs.getString("first_name"), rs.getString("last_name"));
+                    u.setId(rs.getLong("id"));
+                    result.add(java.util.Map.entry(u, rs.getLong("mutual")));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RepositoryException("Eroare SQL raport R3 sugestii: " + e.getMessage(), e);
+        }
+        return result;
+    }
+
+    public java.util.Map<java.time.YearMonth, Long> countFriendshipsByMonth(Long userId) {
+        java.util.Map<java.time.YearMonth, Long> map = new java.util.TreeMap<>();
+        String sql = """
+                SELECT TO_CHAR(friends_from, 'YYYY-MM') AS ym, COUNT(*) AS cnt
+                FROM friendships
+                WHERE id1 = ? OR id2 = ?
+                GROUP BY ym
+                ORDER BY ym
+                """;
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, userId);
+            ps.setLong(2, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    map.put(java.time.YearMonth.parse(rs.getString("ym")), rs.getLong("cnt"));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RepositoryException("Eroare SQL raport R4 luni: " + e.getMessage(), e);
+        }
+        return map;
     }
 
 
